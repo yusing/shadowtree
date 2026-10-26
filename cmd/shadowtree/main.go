@@ -138,7 +138,8 @@ func run(ctx context.Context, args []string) error {
 		}
 		recipeHelpColor = color
 	}
-	resolvedSet, loaded, profile, err := resolveSet(ctx, opts, true)
+	// exec evaluates var_commands itself below, so they run once.
+	resolvedSet, loaded, profile, err := resolveSet(ctx, opts, rest[0] != "exec")
 	if err != nil {
 		return err
 	}
@@ -153,8 +154,18 @@ func run(ctx context.Context, args []string) error {
 		if len(command) == 0 {
 			return errors.New("exec requires a command")
 		}
-		rec := recipe.Recipe{Cmd: recipe.Command(command)}
-		resolved, err := recipe.Resolve("exec", rec, nil, opts.syncOut, loaded.Config.Env, loaded.Path, profile)
+		// Config env may reference vars, so exec takes the globals that
+		// configured recipes receive.
+		cfg := loaded.Config
+		dynamicVars, err := recipe.EvalVarCommands(ctx, mustGetwd(), cfg.Env, cfg.VarCommands, cfg.Shell, cfg.ShellPrelude)
+		if err != nil {
+			return fmt.Errorf("var_commands: %w", err)
+		}
+		execRecipes, err := recipe.ApplyGlobalsExpanded(map[string]recipe.Recipe{"exec": {Cmd: recipe.Command(command)}}, cfg.Vars, dynamicVars, cfg.Shell, cfg.ShellPrelude)
+		if err != nil {
+			return err
+		}
+		resolved, err := recipe.Resolve("exec", execRecipes["exec"], nil, opts.syncOut, cfg.Env, loaded.Path, profile)
 		if err != nil {
 			return err
 		}

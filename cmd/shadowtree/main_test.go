@@ -82,6 +82,32 @@ func writeTextFile(t *testing.T, path, content string) {
 	}
 }
 
+func TestRunExecExpandsVarCommandsInEnvOnce(t *testing.T) {
+	dir := t.TempDir()
+	writeTextFile(t, filepath.Join(dir, ".shadowtree.toml"), `
+[env]
+TOOLCHAIN = "{toolchain}"
+
+[var_commands]
+toolchain = "printf x >> evals; printf go1.2.3"
+`)
+	t.Chdir(dir)
+
+	out := captureStdout(t, func() error {
+		return run(t.Context(), []string{"exec", "--", "sh", "-c", `printf %s "$TOOLCHAIN"`})
+	})
+	if out != "go1.2.3" {
+		t.Fatalf("stdout = %q, want var_commands value in env", out)
+	}
+	evals, err := os.ReadFile(filepath.Join(dir, "evals"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(evals) != "x" {
+		t.Fatalf("var_commands ran %d times, want once", len(evals))
+	}
+}
+
 func TestRunWarnsForOverriddenInvalidArgumentDefault(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), ".shadowtree.toml")
 	writeTextFile(t, configPath, `
