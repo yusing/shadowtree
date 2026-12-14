@@ -1,6 +1,7 @@
 package configfile
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -399,25 +400,119 @@ count = 5
 }
 
 func TestInitWritesNoBuiltinRecipeOverrides(t *testing.T) {
+	tests := []struct {
+		name           string
+		markerFile     string
+		markerContent  string
+		explicitProf   string
+		wantProfile    string
+		wantRecipeName string
+	}{
+		{
+			name:           "detected go",
+			markerFile:     "go.mod",
+			markerContent:  "module example.com/app\n\ngo 1.26.0\n",
+			wantProfile:    recipe.GoProfile,
+			wantRecipeName: "codegen-test",
+		},
+		{
+			name:           "detected node",
+			markerFile:     "package.json",
+			markerContent:  "{\"name\":\"app\",\"scripts\":{\"test\":\"node --test\"}}\n",
+			wantProfile:    recipe.NodeProfile,
+			wantRecipeName: "node-info",
+		},
+		{
+			name:           "detected rust",
+			markerFile:     "Cargo.toml",
+			markerContent:  "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+			wantProfile:    recipe.RustProfile,
+			wantRecipeName: "verify",
+		},
+		{
+			name:           "no detected marker",
+			wantProfile:    "",
+			wantRecipeName: "hello",
+		},
+		{
+			name:           "explicit profile overrides detected marker",
+			markerFile:     "go.mod",
+			markerContent:  "module example.com/app\n\ngo 1.26.0\n",
+			explicitProf:   recipe.RustProfile,
+			wantProfile:    recipe.RustProfile,
+			wantRecipeName: "verify",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tc.markerFile != "" {
+				if err := os.WriteFile(filepath.Join(dir, tc.markerFile), []byte(tc.markerContent), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path := filepath.Join(dir, ".shadowtree.toml")
+			if err := Init(path, tc.explicitProf); err != nil {
+				t.Fatal(err)
+			}
+			loaded, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if loaded.Config.Profile != tc.wantProfile {
+				t.Fatalf("profile = %q, want %q", loaded.Config.Profile, tc.wantProfile)
+			}
+			if _, ok := loaded.Config.Recipes[tc.wantRecipeName]; !ok {
+				t.Fatalf("recipes = %v, want %q", loaded.Config.Recipes, tc.wantRecipeName)
+			}
+			if tc.wantProfile != "" {
+				for name := range recipe.Builtins(tc.wantProfile, recipe.BuiltinOptions{Context: t.Context(), Dir: dir}) {
+					if _, ok := loaded.Config.Recipes[name]; ok {
+						t.Fatalf("init wrote built-in recipe override %q", name)
+					}
+				}
+			}
+			if tc.wantProfile == recipe.GoProfile {
+				rec := loaded.Config.Recipes["codegen-test"]
+				if values := recipe.ScriptBody(rec.ForEach); values != recipe.GoModuleValuesCommand {
+					t.Fatalf("codegen-test for_each = %q", values)
+				}
+				if rec.Workdir != "{item}" {
+					t.Fatalf("codegen-test workdir = %q, want {item}", rec.Workdir)
+				}
+			}
+		})
+	}
+}
+
+func TestInitRejectsUnsupportedProfileWithoutCreatingFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".shadowtree.toml")
-	if err := Init(path); err != nil {
+	err := Init(path, "python")
+	if err == nil || err.Error() != "unsupported profile: python" {
+		t.Fatalf("Init() error = %v, want unsupported profile error", err)
+	}
+	if _, statErr := os.Stat(path); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("expected no file created, stat err = %v", statErr)
+	}
+}
+
+func TestInitRefusesOverwrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".shadowtree.toml")
+	const original = "[recipes.keep]\ncmd = \"true\"\n"
+	if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := Load(path)
-	if err != nil {
-		t.Fatal(err)
+	err := Init(path, recipe.GoProfile)
+	if err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("Init() error = %v, want already exists error", err)
 	}
-	for name := range recipe.Builtins(recipe.GoProfile, recipe.BuiltinOptions{Context: t.Context(), Dir: filepath.Dir(path)}) {
-		if _, ok := loaded.Config.Recipes[name]; ok {
-			t.Fatalf("init wrote built-in recipe override %q", name)
-		}
+	got, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatal(readErr)
 	}
-	rec := loaded.Config.Recipes["codegen-test"]
-	if values := recipe.ScriptBody(rec.ForEach); values != recipe.GoModuleValuesCommand {
-		t.Fatalf("codegen-test for_each = %q", values)
-	}
-	if rec.Workdir != "{item}" {
-		t.Fatalf("codegen-test workdir = %q, want {item}", rec.Workdir)
+	if string(got) != original {
+		t.Fatalf("existing file mutated: %q", string(got))
 	}
 }
 

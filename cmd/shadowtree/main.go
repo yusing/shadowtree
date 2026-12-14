@@ -128,7 +128,7 @@ func run(ctx context.Context, args []string) error {
 		if len(rest) > 1 {
 			path = rest[1]
 		}
-		return configfile.Init(path)
+		return configfile.Init(path, opts.profile)
 	}
 	recipeHelpColor := true
 	if len(rest) > 2 && rest[0] == "help" {

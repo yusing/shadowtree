@@ -651,7 +651,7 @@ func Find(cwd string) (Loaded, bool, error) {
 	}
 }
 
-func Init(path string) error {
+func Init(path, profile string) error {
 	if path == "" {
 		path = ".shadowtree.toml"
 	}
@@ -660,7 +660,24 @@ func Init(path string) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	const sample = `profile = "go"
+	profile = strings.TrimSpace(profile)
+	if profile != "" && !recipe.SupportsProfile(profile) {
+		return fmt.Errorf("unsupported profile: %s", profile)
+	}
+	if profile == "" {
+		dir := filepath.Dir(path)
+		if absPath, err := filepath.Abs(path); err == nil {
+			dir = filepath.Dir(absPath)
+		}
+		profile = detect.Profile(dir)
+	}
+	return os.WriteFile(path, []byte(initSample(profile)), 0o644)
+}
+
+func initSample(profile string) string {
+	switch profile {
+	case recipe.GoProfile:
+		return `profile = "go"
 
 [recipes.codegen-test]
 help = "Generate code, then run Go tests."
@@ -668,5 +685,25 @@ for_each = "@go-modules"
 workdir = "{item}"
 cmd = "set -e; go generate ./...; go test ./... {@}"
 `
-	return os.WriteFile(path, []byte(sample), 0o644)
+	case recipe.NodeProfile:
+		return `profile = "node"
+
+[recipes.node-info]
+help = "Print the active Node runtime version."
+cmd = "node -v"
+`
+	case recipe.RustProfile:
+		return `profile = "rust"
+
+[recipes.verify]
+help = "Run Clippy and Cargo tests."
+cmd = "@clippy"
+post = ["@test"]
+`
+	default:
+		return `[recipes.hello]
+help = "Example project recipe."
+cmd = "echo hello"
+`
+	}
 }

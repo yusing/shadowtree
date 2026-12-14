@@ -441,6 +441,38 @@ func TestRunInitRejectsExtraOperands(t *testing.T) {
 	}
 }
 
+func TestRunInitDetectsNodeProfileAndHonorsExplicitProfile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"demo"}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+
+	if err := run(t.Context(), []string{"init"}); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := configfile.Load(filepath.Join(dir, ".shadowtree.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Config.Profile != recipe.NodeProfile {
+		t.Fatalf("detected init profile = %q, want %q", loaded.Config.Profile, recipe.NodeProfile)
+	}
+
+	rustPath := filepath.Join(dir, "rust.shadowtree.toml")
+	if err := run(t.Context(), []string{"--profile", "rust", "init", rustPath}); err != nil {
+		t.Fatal(err)
+	}
+	rustLoaded, err := configfile.Load(rustPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rustLoaded.Config.Profile != recipe.RustProfile {
+		t.Fatalf("explicit init profile = %q, want %q", rustLoaded.Config.Profile, recipe.RustProfile)
+	}
+}
+
 func TestBasicHelpIncludesConfigCommand(t *testing.T) {
 	var out bytes.Buffer
 	printBasicHelp(&out)

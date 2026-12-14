@@ -148,7 +148,9 @@ Discovery order:
 
 An explicit `--config PATH` bypasses discovery.
 
-`shadowtree init` writes `.shadowtree.toml` by default. A custom path can be
+`shadowtree init` writes `.shadowtree.toml` by default, selecting a starter
+template for `--profile` when given or the nearest detected project profile
+(or a profile-neutral starter when no marker is found). A custom path can be
 provided:
 
 ```sh
