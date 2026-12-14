@@ -33,30 +33,28 @@ profile. Without a config file, Shadowtree detects the nearest Go, Node, or Rust
 project marker upward from the current directory, stopping at the current
 repository root, and exposes matching built-ins.
 
-## Create a Config
-
-Create a default TOML config in a project:
-
-```sh
-shadowtree init
-```
-
-Shadowtree discovers `.shadowtree.toml` upward from the current directory.
-Discovery stops at the outer Git repository boundary when the current directory
-is inside a Git repository. Registered submodules continue into their
-superprojects when they contain no nearer config. Independent nested repositories
-and linked worktrees remain boundaries.
-
 ## Run Recipes
 
-In a project with Shadowtree config:
+In a detected Go, Node, or Rust project, no config file is required to inspect
+and run built-in recipes:
+
+```sh
+shadowtree recipes
+shadowtree --print test
+shadowtree test
+```
+
+Go and Rust built-ins run sandboxed by default (except checkout-editing Go
+recipes such as `fmt`, `tidy`, and `fix`). Node built-ins run unsandboxed
+(`sandboxed = false`) by default because package-manager and framework commands
+commonly mutate lockfiles and dependency state.
+
+Inspect help, config discovery, and other common recipes:
 
 ```sh
 shadowtree config
-shadowtree recipes
 shadowtree help test
 shadowtree help test color=false
-shadowtree test
 shadowtree build
 shadowtree lint
 ```
@@ -67,6 +65,22 @@ Run one-off commands without adding a recipe:
 shadowtree exec -- go test ./...
 shadowtree exec -- npm test
 ```
+
+## Create a Config (Optional)
+
+When you want custom recipes, overrides, or explicit `sync_out` rules, create a
+starter `.shadowtree.toml` matched to the detected project profile (or
+`--profile`):
+
+```sh
+shadowtree init
+```
+
+Shadowtree discovers `.shadowtree.toml` upward from the current directory.
+Discovery stops at the outer Git repository boundary when the current directory
+is inside a Git repository. Registered submodules continue into their
+superprojects when they contain no nearer config. Independent nested repositories
+and linked worktrees remain boundaries.
 
 ## Inspect Plans
 

@@ -19,10 +19,7 @@ the workflow is meant to change the checkout.
 # 1. Install the CLI
 go install github.com/yusing/shadowtree/cmd/shadowtree@latest
 
-# 2. Create a project config
-shadowtree init
-
-# 3. Inspect and run recipes
+# 2. Inspect and run detected project recipes
 shadowtree recipes
 shadowtree --print test
 shadowtree test
@@ -31,10 +28,17 @@ shadowtree test
 `go install` writes to `$(go env GOPATH)/bin` by default; make sure that
 directory is on `PATH`.
 
-Without a config file, Shadowtree can detect nearby Go, Node, or Rust project markers
-and expose profile built-ins. A discovered config controls the recipe set
-exactly unless it opts into a profile with `profile = "go"`,
-`profile = "node"`, or `profile = "rust"`.
+Without a config file, Shadowtree detects nearby Go, Node, or Rust project
+markers up to the repository root and exposes built-in recipes. Go and Rust
+built-ins run sandboxed by default (except checkout-editing Go recipes such as
+`fmt`, `tidy`, and `fix`). Node built-ins run unsandboxed
+(`sandboxed = false`) by default because package-manager and framework commands
+commonly mutate lockfiles and dependency state.
+
+Configuration is optional: run `shadowtree init` when you want a
+`.shadowtree.toml` for custom recipes, overrides, or `sync_out` rules. A
+discovered config controls the recipe set exactly unless it opts into a profile
+with `profile = "go"`, `profile = "node"`, or `profile = "rust"`.
 
 ## Everyday Workflows
 
@@ -117,7 +121,8 @@ repositories, and linked worktrees remain discovery boundaries.
 .shadowtree.toml
 ```
 
-Start with:
+When you want custom recipes or overrides, scaffold a starter file matched to
+the detected project profile (or `--profile`):
 
 ```sh
 shadowtree init

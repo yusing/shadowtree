@@ -7,8 +7,8 @@ checkout.
 
 ## Start Here
 
-- [Getting Started](getting-started.md) - install Shadowtree, create a config,
-  run recipes, and inspect plans.
+- [Getting Started](getting-started.md) - install Shadowtree, run recipes,
+  inspect plans, and optionally create a config.
 - [Sandboxing and Sync-Out](sandboxing-and-sync-out.md) - understand isolated
   execution, direct checkout edits, and copying generated files back.
 - [CLI Inspection](cli-inspection.md) - inspect help, recipe listings, printed
